@@ -1,6 +1,7 @@
-/* ============ طباعة الباركود (v8.0 Pro) ============ */
+/* ============ طباعة الباركود (v8.1 - Pro Logic) ============ */
 
-function openBarcodePrintModal() {
+// 1. دالة فتح النافذة (بتقبل IDs اختيارية)
+function openBarcodePrintModal(selectedIds = null) {
   if (state.role !== 'manager') return showNotification(tr('manager_only') || 'للمدير فقط', 'warning');
   if (state.products.length === 0) return showNotification(tr('notify_no_products') || 'لا توجد منتجات', 'warning');
 
@@ -8,18 +9,28 @@ function openBarcodePrintModal() {
   if (!modal) return;
   
   // إعادة ضبط القيم الافتراضية
-  document.getElementById('barcodePrinterType').value = 'a4';
-  document.getElementById('barcodeType').value = 'code128';
-  document.getElementById('barcodeShowName').checked = true;
-  document.getElementById('barcodeShowPrice').checked = true;
-  document.getElementById('barcodeCopies').value = 1;
+  const typeSelect = document.getElementById('barcodePrinterType');
+  if (typeSelect) typeSelect.value = 'a4';
+  const typeBarcode = document.getElementById('barcodeType');
+  if (typeBarcode) typeBarcode.value = 'code128';
+  const showName = document.getElementById('barcodeShowName');
+  if (showName) showName.checked = true;
+  const showPrice = document.getElementById('barcodeShowPrice');
+  if (showPrice) showPrice.checked = true;
+  const copies = document.getElementById('barcodeCopies');
+  if (copies) copies.value = 1;
 
   // بناء قائمة المنتجات
   const list = document.getElementById('barcodeProductList');
+  if (!list) return;
   let html = '';
+  
   state.products.forEach(p => {
+    // لو جالنا IDs معينة، نعلم على دي بس. لو مفيش، نعلم على الكل (زي القديم)
+    const isChecked = selectedIds ? selectedIds.includes(p.id) : true;
+    
     html += `<label style="display:flex;align-items:center;gap:8px;padding:8px;border-bottom:1px solid #e9eef2;cursor:pointer">
-      <input type="checkbox" class="barcode-product-cb" value="${p.id}" checked onchange="updateBarcodePreview()">
+      <input type="checkbox" class="barcode-product-cb" value="${p.id}" ${isChecked ? 'checked' : ''} onchange="updateBarcodePreview()">
       <span><b>${escapeHTML(p.name)}</b> — ${escapeHTML(p.barcode || tr('barcode_no_code') || 'بدون كود')}</span></label>`;
   });
   list.innerHTML = html;
@@ -41,10 +52,13 @@ function barcodeSelectAll(checked) {
   updateBarcodePreview();
 }
 
-/* الدالة المسؤولة عن تغيير المقاسات بناءً على نوع الطابعة */
+// 2. الدالة المسؤولة عن تغيير المقاسات بناءً على نوع الطابعة
 function updateBarcodeSettings() {
-  const type = document.getElementById('barcodePrinterType').value;
+  const typeEl = document.getElementById('barcodePrinterType');
   const sizeSelect = document.getElementById('barcodeSize');
+  if (!typeEl || !sizeSelect) return;
+
+  const type = typeEl.value;
   sizeSelect.innerHTML = '';
 
   if (type === 'a4') {
@@ -60,17 +74,23 @@ function updateBarcodeSettings() {
       <option value="50x25">50x25 مم</option>
     `;
   }
-  updateBarcodePreview(); // تحديث المعاينة بعد تغيير المقاسات
+  updateBarcodePreview(); // تحديث المعاينة
 }
 
-/* الدالة المسؤولة عن رسم المعاينة الحية */
+// 3. الدالة المسؤولة عن رسم المعاينة الحية (Live Preview)
 async function updateBarcodePreview() {
   const area = document.getElementById('barcodePreviewArea');
   if (!area) return;
 
-  const type = document.getElementById('barcodeType').value;
-  const showName = document.getElementById('barcodeShowName').checked;
-  const showPrice = document.getElementById('barcodeShowPrice').checked;
+  const typeEl = document.getElementById('barcodeType');
+  const showNameEl = document.getElementById('barcodeShowName');
+  const showPriceEl = document.getElementById('barcodeShowPrice');
+  
+  if (!typeEl || !showNameEl || !showPriceEl) return;
+
+  const type = typeEl.value;
+  const showName = showNameEl.checked;
+  const showPrice = showPriceEl.checked;
 
   // بنجيب أول منتج متعلم عليه عشان نعرضه في المعاينة
   const firstCb = document.querySelector('.barcode-product-cb:checked');
@@ -93,9 +113,11 @@ async function updateBarcodePreview() {
   // رسم Code128
   if (type === 'code128' || type === 'both') {
     try {
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      JsBarcode(svg, rawBarcode, { format: 'CODE128', width: 1.5, height: 30, displayValue: true, fontSize: 10, margin: 0 });
-      barcodeHtml += svg.outerHTML;
+      if (typeof JsBarcode !== 'undefined') {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        JsBarcode(svg, rawBarcode, { format: 'CODE128', width: 1.5, height: 30, displayValue: true, fontSize: 10, margin: 0 });
+        barcodeHtml += svg.outerHTML;
+      }
     } catch(e) { barcodeHtml += '<div style="font-size:10px; color:red;">Error</div>'; }
   }
 
@@ -119,14 +141,23 @@ async function updateBarcodePreview() {
   `;
 }
 
-/* الدالة النهائية للطباعة */
+// 4. الدالة النهائية للطباعة
 async function printBarcodeLabels() {
-  const printerType = document.getElementById('barcodePrinterType').value;
-  const copies = parseInt(document.getElementById('barcodeCopies').value) || 1;
-  const size = document.getElementById('barcodeSize').value;
-  const type = document.getElementById('barcodeType').value;
-  const showName = document.getElementById('barcodeShowName').checked;
-  const showPrice = document.getElementById('barcodeShowPrice').checked;
+  const printerTypeEl = document.getElementById('barcodePrinterType');
+  const copiesEl = document.getElementById('barcodeCopies');
+  const sizeEl = document.getElementById('barcodeSize');
+  const typeEl = document.getElementById('barcodeType');
+  const showNameEl = document.getElementById('barcodeShowName');
+  const showPriceEl = document.getElementById('barcodeShowPrice');
+
+  if (!printerTypeEl || !copiesEl || !sizeEl || !typeEl) return;
+
+  const printerType = printerTypeEl.value;
+  const copies = parseInt(copiesEl.value) || 1;
+  const size = sizeEl.value;
+  const type = typeEl.value;
+  const showName = showNameEl.checked;
+  const showPrice = showPriceEl.checked;
 
   const selectedIds = Array.from(document.querySelectorAll('.barcode-product-cb:checked')).map(cb => cb.value);
   if (!selectedIds.length) return showNotification(tr('notify_select_one_product') || 'اختر منتجاً واحداً على الأقل', 'warning');
@@ -142,7 +173,7 @@ async function printBarcodeLabels() {
   let labelsHtml = '';
   const currency = escapeHTML(state.storeSettings.currency || 'ج.م');
 
-  // 1. تجهيز بيانات الملصقات (نفس البيانات للـ A4 والحراري)
+  // 1. تجهيز بيانات الملصقات
   for (const prod of selectedProducts) {
     let rawBarcode = prod.barcode ? String(prod.barcode).trim() : String(prod.id);
     let code128Svg = '';
@@ -151,8 +182,10 @@ async function printBarcodeLabels() {
     if (type === 'code128' || type === 'both') {
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       try {
-        JsBarcode(svg, rawBarcode, { format: 'CODE128', width: 1.5, height: 35, displayValue: true, fontSize: 11, margin: 2 });
-        code128Svg = svg.outerHTML;
+        if (typeof JsBarcode !== 'undefined') {
+          JsBarcode(svg, rawBarcode, { format: 'CODE128', width: 1.5, height: 35, displayValue: true, fontSize: 11, margin: 2 });
+          code128Svg = svg.outerHTML;
+        }
       } catch(e) { code128Svg = `<span>${escapeHTML(rawBarcode)}</span>`; }
     }
 
@@ -185,7 +218,7 @@ async function printBarcodeLabels() {
     }
   }
 
-  // 2. تنفيذ الطباعة بناءً على نوع الورق
+  // 2. تنفيذ الطباعة
   if (printerType === 'a4') {
     // === مسار الطباعة على ورق A4 ===
     const printWindow = window.open('', '_blank', 'width=800,height=600');
@@ -229,7 +262,6 @@ async function printBarcodeLabels() {
     document.body.appendChild(iframe);
     const win = iframe.contentWindow;
 
-    // استبدال كلاس الملصق عشان ياخد مقاس الصفحة الحرارية ويتقطع لوحده
     const thermalHtml = labelsHtml.replace(/class="print-label"/g, 'class="thermal-label"');
 
     win.document.write(`
@@ -249,7 +281,6 @@ async function printBarcodeLabels() {
     `);
     win.document.close();
     
-    // تنظيف الـ iframe بعد ما يخلص طباعة
     setTimeout(() => { iframe.remove(); }, 15000); 
   }
 }
