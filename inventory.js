@@ -1,4 +1,5 @@
 /* ============ المخزون والمنتجات ============ */
+let _selectedProductIds = new Set();
 async function saveProduct() {
   if (window.isReadOnlyMode) return showNotification(tr('renew_sub_first'), 'error');
   if (state.role !== 'manager') return showNotification(tr('manager_only'), 'warning');
@@ -183,9 +184,15 @@ function _renderInvBatch() {
     const isLow = Number(p.stock) <= Number(p.minStock || p.min_stock || 5);
     const isPinned = p.is_pinned === true || p.isPinned === true;
     const pinTitle = isPinned ? tr('unpin_product') : tr('pin_product');
+    const isChecked = _selectedProductIds.has(p.id) ? 'checked' : ''; // ✅ الجديد
 
     html += '<div class="product-item-card">' +
-      '<div class="pic-header"><span class="pic-name">' + escapeHTML(p.name) + '</span>' +
+      '<div class="pic-header">' +
+        // ✅ ضفنا الـ Checkbox والاسم في div عشان يظبطوا جنب بعض
+        '<div style="display:flex; align-items:center; gap:8px;">' +
+          '<input type="checkbox" class="product-select-cb" value="' + p.id + '" ' + isChecked + ' onchange="toggleProductSelection(this)" style="width:18px;height:18px;cursor:pointer;">' +
+          '<span class="pic-name">' + escapeHTML(p.name) + '</span>' +
+        '</div>' +
         '<button class="small-btn ' + (isPinned ? 'orange' : 'grey') + '" style="padding:4px 8px;" onclick="togglePinProduct(\'' + p.id + '\')" title="' + pinTitle + '">' + (isPinned ? '📌' : '📍') + '</button>' +
       '</div>' +
       '<div class="pic-details">' +
@@ -193,6 +200,8 @@ function _renderInvBatch() {
         '<span class="pic-stock ' + (isLow ? 'text-danger' : '') + '">' + (isLow ? '⚠️ ' : '') + tr('th_stock') + ': ' + Number(p.stock) + '</span>' +
       '</div>' +
       '<div class="pic-actions">' +
+        // ✅ ضفنا زرار الطباعة الفردي هنا
+        '<button class="btn orange" style="padding:6px 8px; font-size:12px;" onclick="printSingleProductBarcode(\'' + p.id + '\')" title="طباعة باركود">🏷️</button>' +
         '<button class="btn primary" style="padding:6px 12px; font-size:12px;" onclick="editProduct(\'' + p.id + '\')">' + tr('edit_btn') + '</button>' +
         '<button class="btn red" style="padding:6px 12px; font-size:12px;" onclick="deleteProduct(\'' + p.id + '\')">' + tr('delete_btn') + '</button>' +
       '</div>' +
@@ -1268,4 +1277,43 @@ function printMovesLog() {
   ]);
   const headers = [tr('th_date'), tr('th_product'), tr('th_movement'), tr('th_quantity'), tr('th_before_after'), tr('th_reason')];
   openPrintWindow(tr('moves_full_log_title'), headers, data, state.storeSettings);
+}
+/* ============ إدارة اختيار المنتجات والطباعة (v8.0) ============ */
+
+function toggleProductSelection(cb) {
+  if (cb.checked) {
+    _selectedProductIds.add(cb.value);
+  } else {
+    _selectedProductIds.delete(cb.value);
+  }
+  updateFloatingPrintBtn();
+}
+
+function updateFloatingPrintBtn() {
+  const btn = document.getElementById('floatingBulkPrintBtn');
+  if (!btn) return;
+  
+  const count = _selectedProductIds.size;
+  if (count > 0) {
+    btn.style.display = 'flex';
+    btn.innerHTML = `🏷️ طباعة المحدد (${count})`;
+  } else {
+    btn.style.display = 'none';
+  }
+}
+
+function triggerBulkPrint() {
+  if (_selectedProductIds.size === 0) return;
+  const ids = Array.from(_selectedProductIds);
+  // هنعدل دالة الطباعة بعدين عشان تستقبل الـ IDs دي
+  if (typeof openBarcodePrintModal === 'function') {
+    openBarcodePrintModal(ids); 
+  }
+}
+
+function printSingleProductBarcode(id) {
+  // طباعة منتج واحد (بنبعت الـ id بس)
+  if (typeof openBarcodePrintModal === 'function') {
+    openBarcodePrintModal([id]);
+  }
 }
